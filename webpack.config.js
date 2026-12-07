@@ -59,7 +59,9 @@ module.exports = (env, argv) => ([{
 		new DefinePlugin({
 			COMMIT_SHA: JSON.stringify(COMMIT_SHA),
 			COMMIT_BRANCH: JSON.stringify(COMMIT_BRANCH),
-			VERSION: JSON.stringify(VERSION)
+			VERSION: JSON.stringify(VERSION),
+			// FLAT_TERRAIN=1 at build time -> skip arcgis elevation (flat terrain).
+			FLAT_TERRAIN: JSON.stringify(process.env.FLAT_TERRAIN === '1')
 		})
 	],
 	module: {

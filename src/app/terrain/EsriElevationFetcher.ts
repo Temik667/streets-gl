@@ -4,13 +4,22 @@ export default class EsriElevationFetcher {
 	private static lercLoaded: boolean = false;
 
 	public static async fetch(x: number, y: number, zoom: number): Promise<Float32Array> {
+		const outputSize = 512;
+
+		// Flat-terrain mode (HPC): the arcgis elevation server is unreachable from the
+		// IPv6-only compute nodes, so skip the network entirely and return zero height
+		// (flat ground). A zero-filled Float32Array IS flat terrain, so tiles finalise
+		// immediately and buildings render without waiting on arcgis.
+		if (typeof FLAT_TERRAIN !== 'undefined' && FLAT_TERRAIN) {
+			return new Float32Array(outputSize * outputSize);
+		}
+
 		if (!this.lercLoaded) {
 			await Lerc.load({ locateFile: (path, _) => `/misc/${path}` });
 			this.lercLoaded = true;
 		}
 
 		const nextZoom = zoom + 1;
-		const outputSize = 512;
 		const output = new Float32Array(outputSize * outputSize);
 
 		const promises = [];

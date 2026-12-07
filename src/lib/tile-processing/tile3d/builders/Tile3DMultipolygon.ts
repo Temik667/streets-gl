@@ -6,6 +6,8 @@ import * as OMBB from "~/lib/math/OMBB";
 import polylabel from "polylabel";
 import Vec3 from "~/lib/math/Vec3";
 import MathUtils from "~/lib/math/MathUtils";
+import SeededRandom from "~/lib/math/SeededRandom";
+import Config from "~/app/Config";
 import {SkeletonBuilder, Skeleton} from 'straight-skeleton';
 
 interface EarcutInput {
@@ -252,9 +254,18 @@ export default class Tile3DMultipolygon {
 
 		for (const tile of tiles) {
 			const [x, y] = tile.split(' ').map(v => +v);
+			// Jitter each point deterministically instead of with Math.random(), so
+			// foliage stays put across reloads. Seeding off the grid cell (mixed with
+			// the global Config.WorldSeed via a spatial hash) keeps neighbouring cells
+			// uncorrelated while staying reproducible. This matches how createTree()
+			// already derives rotation/texture/height from a position-based seed —
+			// the positions were the only thing left non-deterministic.
+			const rnd = new SeededRandom(
+				Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(Config.WorldSeed, 83492791)
+			);
 			const point = new Vec2(
-				(x + 0.75 - Math.random() * 0.5) / resolution * tileSize,
-				(y + 0.75 - Math.random() * 0.5) / resolution * tileSize,
+				(x + 0.75 - rnd.generate() * 0.5) / resolution * tileSize,
+				(y + 0.75 - rnd.generate() * 0.5) / resolution * tileSize,
 			);
 
 			let isInMultipolygon = true;

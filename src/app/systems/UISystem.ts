@@ -25,9 +25,13 @@ export default class UISystem extends System {
 		fpsSmooth: 0,
 		frameTime: 0,
 		frameTimeSmooth: 0,
-		mapTime: Date.now(),
+		// Deterministic sun for dataset generation: pin a fixed calendar date (so the
+		// seasonal sun elevation/azimuth no longer depends on when you run it) and
+		// freeze the clock (multiplier 0) so the sun does not drift during a capture.
+		// inject_solar_time still overrides the time-of-day on top of this fixed date.
+		mapTime: new Date('2024-06-21T12:00:00Z').getTime(),
 		mapTimeMode: this.getMapTimeModeFromLocalStorage(),
-		mapTimeMultiplier: 1,
+		mapTimeMultiplier: 0,
 		renderGraph: null,
 		resourcesLoadingProgress: 0,
 		resourceInProgressPath: '',

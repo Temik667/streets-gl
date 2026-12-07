@@ -48,6 +48,7 @@ export default class Tile extends Object3D {
 	public readonly buildingLocalToPackedMap: Map<number, number> = new Map();
 	public readonly buildingPackedToLocalMap: Map<number, number> = new Map();
 	public readonly buildingOffsetMap: Map<number, [number, number]> = new Map();
+	public readonly buildingCopyOffsetMap: Map<number, [number, number]> = new Map();
 	public readonly buildingVisibilityMap: Map<number, boolean> = new Map();
 
 	public inFrustum: boolean = true;
@@ -242,8 +243,35 @@ export default class Tile extends Object3D {
 		this.extrudedMesh.addDisplayBufferPatch({start, size, value: 0});
 		this.buildingVisibilityMap.set(id, true);
 	}
+	/**
+	 * Appends a copy of a building's geometry to the extruded mesh and returns a
+	 * synthetic (negative) id addressing the copy. translateBuilding/tiltBuilding
+	 * accept that id, so the copy can be moved while the original stays in place.
+	 * Copies live in buildingCopyOffsetMap, not buildingOffsetMap, so feature/object
+	 * systems never see them; they keep the original's localId.
+	 */
+	public duplicateBuilding(packedId: number): number | null {
+		const offset = this.buildingOffsetMap.get(packedId);
+
+		if (!offset || !this.extrudedMesh) {
+			return null;
+		}
+
+		const [start, size] = offset;
+		const copyStart = this.extrudedMesh.addDuplicatePatch(start, size);
+		const copyId = -(this.buildingCopyOffsetMap.size + 1);
+
+		this.buildingCopyOffsetMap.set(copyId, [copyStart, size]);
+
+		return copyId;
+	}
+
+	private getBuildingVertexRange(packedId: number): [number, number] | undefined {
+		return this.buildingOffsetMap.get(packedId) ?? this.buildingCopyOffsetMap.get(packedId);
+	}
+
 	public translateBuilding(packedId: number, dx: number, dy: number, dz: number): boolean {
-    const offset = this.buildingOffsetMap.get(packedId);
+    const offset = this.getBuildingVertexRange(packedId);
 
     if (!offset) {
         return false;
@@ -253,6 +281,25 @@ export default class Tile extends Object3D {
     this.extrudedMesh.addPositionPatch({start, size, dx, dy, dz});
 
     return true;
+	}
+
+	/**
+	 * Slants a whole building by adding dy = slopeX*(x-pivotX) + slopeZ*(z-pivotZ) to
+	 * every vertex. Pivot at the overlap centre so the building's roof crosses a
+	 * coplanar neighbour's flat roof, giving a prominent z-fighting / moiré band.
+	 */
+	public tiltBuilding(packedId: number, pivotX: number, pivotZ: number,
+		slopeX: number, slopeZ: number): boolean {
+		const offset = this.getBuildingVertexRange(packedId);
+
+		if (!offset) {
+			return false;
+		}
+
+		const [start, size] = offset;
+		this.extrudedMesh.addPositionTiltPatch({start, size, pivotX, pivotZ, slopeX, slopeZ});
+
+		return true;
 	}
 
 	/**
@@ -323,6 +370,88 @@ export default class Tile extends Object3D {
 		}
 
 		return {maxY, flatVertexCount, roofSignature};
+	}
+
+	/**
+	 * The building's flat-roof triangles projected to XZ, as flat
+	 * [x0, z0, x1, z1, x2, z2, ...]. A triangle counts when all three vertices sit
+	 * on the roof plane (maxY) and face up. Together they cover the building's
+	 * footprint (non-convex shapes included), so a point is inside the footprint
+	 * iff it is inside one of them. Ranges hold whole triangles (non-indexed mesh).
+	 */
+	public getBuildingRoofTrianglesXZ(packedId: number): number[] | null {
+		const offset = this.getBuildingVertexRange(packedId);
+
+		if (!offset || !this.extrudedMesh) {
+			return null;
+		}
+
+		const [start, size] = offset;
+		const buffers = this.extrudedMesh['buffers'];
+		const positions = buffers.positionBuffer;
+		const normals = buffers.normalBuffer;
+
+		let maxY = -Infinity;
+
+		for (let i = start; i < start + size; i++) {
+			maxY = Math.max(maxY, positions[i * 3 + 1]);
+		}
+
+		const triangles: number[] = [];
+
+		for (let i = start; i + 2 < start + size; i += 3) {
+			let onRoof = true;
+
+			for (let k = i; k < i + 3; k++) {
+				if (positions[k * 3 + 1] <= maxY - 0.01 || normals[k * 3 + 1] <= 0.5) {
+					onRoof = false;
+					break;
+				}
+			}
+
+			if (onRoof) {
+				triangles.push(
+					positions[i * 3], positions[i * 3 + 2],
+					positions[(i + 1) * 3], positions[(i + 1) * 3 + 2],
+					positions[(i + 2) * 3], positions[(i + 2) * 3 + 2]
+				);
+			}
+		}
+
+		return triangles;
+	}
+
+	/** Every vertex of the building projected to XZ, as flat [x0, z0, x1, z1, ...]. */
+	public getBuildingVerticesXZ(packedId: number): number[] | null {
+		const offset = this.getBuildingVertexRange(packedId);
+
+		if (!offset || !this.extrudedMesh) {
+			return null;
+		}
+
+		const [start, size] = offset;
+		const positions = this.extrudedMesh['buffers'].positionBuffer;
+		const result: number[] = [];
+
+		for (let i = start; i < start + size; i++) {
+			result.push(positions[i * 3], positions[i * 3 + 2]);
+		}
+
+		return result;
+	}
+
+	/** Scales a building horizontally (XZ only) about (pivotX, pivotZ). */
+	public scaleBuildingXZ(packedId: number, pivotX: number, pivotZ: number, scale: number): boolean {
+		const offset = this.getBuildingVertexRange(packedId);
+
+		if (!offset) {
+			return false;
+		}
+
+		const [start, size] = offset;
+		this.extrudedMesh.addPositionScalePatch({start, size, pivotX, pivotZ, scale});
+
+		return true;
 	}
 
 	public getBuildingCentroid(packedId: number): Vec3 | null {

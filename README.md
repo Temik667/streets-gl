@@ -8,6 +8,34 @@
 </div>
 <br>
 
+> **Fork note (branch `thesis`):** this fork adds rendering-error injection hooks used to generate a synthetic
+> rendering-error dataset for a master's thesis. The renderer is driven from Python with Playwright
+> (`engines/src/engine_streetsGL.py` in the thesis code), which calls the hooks below through `window.renderSystem`.
+> Upstream: [StrandedKitty/streets-gl](https://github.com/StrandedKitty/streets-gl).
+
+## 🧪 Thesis modifications
+
+| Error / feature | Hook |
+|---|---|
+| Camera clipping (near/far plane, optional plane tilt) | `setClippingParams(near, far, tiltX, tiltY)` → `GBufferPass.errorNearClip / errorFarClip / planeTiltX / planeTiltY` |
+| Single-building clipping | `injectSingleBuildingClip(...)` (clips only the most prominent on-screen building, via `GBufferPass.clipTargetId`) |
+| Aliasing | `setDegradationFactor(f)`: render at a reduced internal resolution and upscale |
+| Shadow anomalies | `setShadowBiases(shadowBias, normalBias)` → `SceneSystem.injectedShadowBias / injectedNormalBias` |
+| Z-fighting | `injectBuildingZFighting(...)`: a copy of one building is fitted onto a neighbour's roof (coplanar roofs) |
+| Building intersection | `injectBuildingIntersection(...)`, `replayBuildingIntersection(result)` |
+| Ground-truth depth | `getDepthBuffer()`: per-pixel metric depth in metres |
+| Shot filtering | `getNearestBuildingDistance()`, `countVisibleBuildings()`, `isCameraInsideBuilding()`, `isScreenClipped()`, `isCameraUnderTerrain()` |
+
+Screen tearing is applied in Python as a post-process and is not part of the renderer.
+
+Determinism and cluster rendering:
+
+- `Config.WorldSeed` seeds the procedural vegetation placement (rewritten by the Python driver before a run).
+- The sun uses a fixed date (2024-06-21) with a frozen clock; the time of day is set by the driver.
+- `FLAT_TERRAIN=1 npm run build` skips the ArcGIS elevation server (unreachable from IPv6-only HPC nodes) and renders on flat terrain.
+
+Build and serve: `npm install`, `npm run build` (optionally with `FLAT_TERRAIN=1`), `npm start` (serves `./build` on port 8080).
+
 **Streets GL** is a real-time 3D map renderer built for visualizing [OpenStreetMap](https://www.openstreetmap.org/) data with a heavy focus on eye-candy features.
 
 The whole project is written in Typescript. For rendering it uses a custom low-level library that wraps WebGL2 API, and for managing the rendering pipeline it uses a simple render graph (or frame graph) implementation. Geometry generation is done on the fly; supported map features include but are not limited to complex building shapes (according to the de-facto standard [Simple 3D Buildings](https://wiki.openstreetmap.org/wiki/Simple_3D_Buildings) schema), roads and paths, trees, etc.

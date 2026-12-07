@@ -81,6 +81,13 @@ export default class GBufferPass extends Pass<{
     private advancedInstanceMaterial: AbstractMaterial;
     private aircraftMaterial: AbstractMaterial;
     private cameraMatrixWorldInversePrev: Mat4 = null;
+    // Frozen animation clock for the water-ripple normal animation. Using
+    // performance.now() makes the water surface depend on wall-clock time since
+    // page load, so it differs between an error frame and its reconstructed
+    // no-error pair (captured in separate page loads). A constant freezes the
+    // wave phase, making water fully reproducible across loads. Change the value
+    // to pick a different (still fixed) frozen phase.
+    private static readonly FROZEN_TIME = 0;
     public objectIdBuffer: Uint32Array = new Uint32Array(1);
     public objectIdX = 0;
     public objectIdY = 0;
@@ -91,6 +98,11 @@ export default class GBufferPass extends Pass<{
     public errorFarClip: number = 5000.0;
     public planeTiltX: number = 0.0000;
     public planeTiltY: number = 0.0000;
+    // Single-building clip target object id ((tileId << 16) + localId + 1). 0 means
+    // the near/far/tilt clip applies to ALL buildings (global clipping error);
+    // non-zero clips only that one building. Settable at runtime via
+    // window.renderSystem.setSingleBuildingClip() / injectSingleBuildingClip().
+    public clipTargetId: number = 0;
     private fullScreenTriangle: FullScreenTriangle;
     // --- Added for deterministic on-demand object-id reads (debug / dataset QA) ---
     private pendingIdRequest: { x: number; y: number; resolve: (id: number) => void } | null = null;
@@ -255,6 +267,11 @@ export default class GBufferPass extends Pass<{
         const uTiltY = this.extrudedMeshMaterial.getUniform<UniformFloat1>('u_planeTiltY', 'PerMaterial');
         if (uTiltY) uTiltY.value[0] = this.planeTiltY;
 
+        // BIND SINGLE-BUILDING CLIP TARGET (0 = clip all buildings, else only this
+        // object id — set at runtime via setSingleBuildingClip).
+        const uClipTarget = this.extrudedMeshMaterial.getUniform<UniformInt1>('u_clipTargetId', 'PerMaterial');
+        if (uClipTarget) uClipTarget.value[0] = this.clipTargetId;
+
         this.extrudedMeshMaterial.updateUniformBlock('PerMaterial');
 
         for (const tile of tiles) {
@@ -296,7 +313,7 @@ export default class GBufferPass extends Pass<{
         this.terrainMaterial.getUniform<UniformMatrix4>('projectionMatrix', 'PerMaterial').value =
             new Float32Array(camera.jitteredProjectionMatrix.values);
         this.terrainMaterial.getUniform('biomeCoordinates', 'PerMaterial').value = new Float32Array([biomePos.x, biomePos.y]);
-        this.terrainMaterial.getUniform<UniformFloat1>('time', 'PerMaterial').value[0] = performance.now() * 0.001;
+        this.terrainMaterial.getUniform<UniformFloat1>('time', 'PerMaterial').value[0] = GBufferPass.FROZEN_TIME;
         // @ts-ignore
         this.terrainMaterial.getUniform<UniformFloat1>('usageRange', 'PerMaterial').value[0] = window.from ?? 0;
         // @ts-ignore
@@ -389,7 +406,7 @@ export default class GBufferPass extends Pass<{
             this.projectedMeshMaterial.getUniform<UniformFloat1>('segmentCount', 'PerMesh').value[0] = ring0.segmentCount * 2;
             this.projectedMeshMaterial.getUniform('cameraPosition', 'PerMesh').value = new Float32Array(relativeCameraPosition);
             this.projectedMeshMaterial.getUniform('detailTextureOffset', 'PerMesh').value = detailTextureOffset;
-            this.projectedMeshMaterial.getUniform<UniformFloat1>('time', 'PerMaterial').value[0] = performance.now() * 0.001;
+            this.projectedMeshMaterial.getUniform<UniformFloat1>('time', 'PerMaterial').value[0] = GBufferPass.FROZEN_TIME;
 
             this.projectedMeshMaterial.updateUniformBlock('PerMesh');
 
@@ -442,7 +459,7 @@ export default class GBufferPass extends Pass<{
             this.huggingMeshMaterial.getUniform<UniformFloat1>('terrainLevelId', 'PerMesh').value[0] = levelId;
             this.huggingMeshMaterial.getUniform<UniformFloat1>('segmentCount', 'PerMesh').value[0] = ring0.segmentCount * 2;
             this.huggingMeshMaterial.getUniform('cameraPosition', 'PerMesh').value = new Float32Array(relativeCameraPosition);
-            this.huggingMeshMaterial.getUniform<UniformFloat1>('time', 'PerMaterial').value[0] = performance.now() * 0.001;
+            this.huggingMeshMaterial.getUniform<UniformFloat1>('time', 'PerMaterial').value[0] = GBufferPass.FROZEN_TIME;
             this.huggingMeshMaterial.updateUniformBlock('PerMesh');
 
             tile.huggingMesh.draw();

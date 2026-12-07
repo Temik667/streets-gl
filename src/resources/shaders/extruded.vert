@@ -31,6 +31,7 @@ uniform PerMaterial {
     float u_errorFarClip;
     float u_planeTiltX;
     float u_planeTiltY;
+    uint u_clipTargetId;
 };
 
 void main() {

@@ -57,6 +57,11 @@ export default class ExtrudedMeshMaterialContainer extends MaterialContainer {
                     type: RendererTypes.UniformType.Float1,
                     value: new Float32Array(1)
                 }, {
+                    name: 'u_clipTargetId',
+                    block: 'PerMaterial',
+                    type: RendererTypes.UniformType.Uint1,
+                    value: new Uint32Array(1)
+                }, {
                     name: 'tMap',
                     block: null,
                     type: RendererTypes.UniformType.Texture2DArray,

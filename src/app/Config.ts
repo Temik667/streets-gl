@@ -1,6 +1,12 @@
 import {SettingsSchema, SettingsSchemaRangeScale} from "~/app/settings/SettingsSchema";
 
 const Config = {
+	// Seed for procedural placement (tree/shrubbery scatter in
+	// Tile3DMultipolygon.populateWithPoints). Tiles are built inside a Web Worker,
+	// so this cannot be set at runtime from window.renderSystem — it is a source
+	// constant compiled into the worker bundle, rewritten by
+	// StreetsGL.set_seed() (Python) before a generation run.
+	WorldSeed: 1,
 	TileSize: /*40075016.68 / (1 << 16)*/ 611.4962158203125,
 	MaxConcurrentTiles: 150,
 	MaxTilesPerWorker: 1,

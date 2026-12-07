@@ -26,6 +26,7 @@ uniform PerMaterial {
     float u_errorFarClip;
     float u_planeTiltX;
     float u_planeTiltY;
+    uint u_clipTargetId;
 };
 
 uniform sampler2DArray tMap;
@@ -65,8 +66,12 @@ void main() {
     float planarDepth = -vPosition.z + (vPosition.x * u_planeTiltX) + (vPosition.y * u_planeTiltY);
 
     // 3. EVALUATE CLIP
-    if (planarDepth < u_errorNearClip || planarDepth > u_errorFarClip) {
-        discard; 
+    // u_clipTargetId == 0 -> clip ALL buildings (global clipping error).
+    // u_clipTargetId != 0 -> clip ONLY the building whose object id matches, so a
+    // single building can be sliced without affecting any others.
+    bool applyClip = (u_clipTargetId == 0u) || (vObjectId == u_clipTargetId);
+    if (applyClip && (planarDepth < u_errorNearClip || planarDepth > u_errorFarClip)) {
+        discard;
     }
 
     vec3 mask = getMaskValue(vTextureId);
